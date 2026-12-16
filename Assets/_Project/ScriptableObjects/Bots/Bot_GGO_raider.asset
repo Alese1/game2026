@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa324af7e75a360429508be36ac7a6e7, type: 3}
+  m_Name: Bot_GGO_raider
+  m_EditorClassIdentifier: Assembly-CSharp::SwordArt.AI.BotProfile
+  archetype: "\u0423\u043D\u0438\u0432\u0435\u0440\u0441\u0430\u043B"
+  weapon: {fileID: 11400000, guid: 133f63ad22da63b4e856b6a8df713266, type: 2}
+  loadout:
+  - {fileID: 11400000, guid: 133f63ad22da63b4e856b6a8df713266, type: 2}
+  - {fileID: 11400000, guid: cfa547bf1a8c02e4fb948a58b5208d0b, type: 2}
+  - {fileID: 11400000, guid: a7c193ac08bf12a4bb7b3865e27c7a50, type: 2}
+  - {fileID: 11400000, guid: deb370fecba9d4d45a5835f473c497bc, type: 2}
+  - {fileID: 11400000, guid: fec016d04cbe24447bb9cfe5be8a59a4, type: 2}
+  perceptionInterval: 0.2404
+  explorationRadius: 48
+  maxHealth: 100
+  sightRange: 68.92
+  fieldOfView: 120
+  hearingRange: 45
+  reactionTime: 0.64
+  spreadMultiplier: 2.45
+  damageMultiplier: 0.51
+  aimTime: 0.5528
+  burstSize: {x: 3, y: 6}
+  burstPause: {x: 0.5, y: 1.2}
+  preferredMinDistance: 12.540001
+  preferredMaxDistance: 38
+  coverHealthThreshold: 0.48
+  walkSpeed: 3.219
+  runSpeed: 5.55
+  outfitColor: {r: 0.48, g: 0.45, b: 0.34, a: 1}
+  accentColor: {r: 0.9, g: 0.4, b: 0.2, a: 1}

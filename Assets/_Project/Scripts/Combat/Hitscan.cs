@@ -13,6 +13,7 @@ namespace SwordArt.Combat
         public Health Victim;
         public bool Headshot;
         public bool Killed;
+        public float DamageDealt;
     }
 
     /// <summary>
@@ -31,12 +32,15 @@ namespace SwordArt.Combat
         private static void ResetStatics() => ShotFired = null;
 
         /// <summary>Fires one ray and applies damage to the first valid hit.</summary>
-        public static ShotResult Fire(Vector3 origin, Vector3 direction, float range, float damage, GameObject shooter, int mask = ~0, float headshotMultiplier = 0f)
+        public static ShotResult Fire(Vector3 origin, Vector3 direction, float range, float damage, GameObject shooter,
+            int mask = ~0, float headshotMultiplier = 0f, bool audible = true, float contactRadius = 0f)
         {
-            ShotFired?.Invoke(origin, shooter);
+            if (audible) ShotFired?.Invoke(origin, shooter);
             var result = new ShotResult { Point = origin + direction * range };
 
-            int count = Physics.RaycastNonAlloc(origin, direction, Hits, range, mask, QueryTriggerInteraction.Ignore);
+            int count = contactRadius > 0f
+                ? Physics.SphereCastNonAlloc(origin, contactRadius, direction, Hits, range, mask, QueryTriggerInteraction.Ignore)
+                : Physics.RaycastNonAlloc(origin, direction, Hits, range, mask, QueryTriggerInteraction.Ignore);
             int best = -1;
             float bestDistance = float.MaxValue;
             for (int i = 0; i < count; i++)
@@ -62,6 +66,7 @@ namespace SwordArt.Combat
             {
                 var health = damageable as Health ?? (damageable as Hitbox)?.Owner;
                 bool wasAlive = health != null && health.IsAlive;
+                float before = health != null ? health.Current : 0f;
                 damageable.TakeDamage(new DamageInfo
                 {
                     Amount = damage,
@@ -73,6 +78,7 @@ namespace SwordArt.Combat
                 result.Victim = health;
                 result.Headshot = damageable is Hitbox hb && hb.Multiplier > 1f;
                 result.Killed = wasAlive && health != null && !health.IsAlive;
+                result.DamageDealt = health != null ? before - health.Current : 0f;
             }
 
             CombatFX.Impact(hit.point, hit.normal, result.Surface);

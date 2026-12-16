@@ -60,8 +60,12 @@ Shader "SwordArt/EnergyDome"
 
             half4 frag(Varyings i, bool frontFace : SV_IsFrontFace) : SV_Target
             {
+                float3 viewOffset = GetWorldSpaceViewDir(i.positionWS);
+                float distanceToWall = length(viewOffset);
+                clip(118.0 - distanceToWall);
+                half proximity = 1.0 - smoothstep(25.0, 115.0, distanceToWall);
                 float3 n = normalize(i.normalWS) * (frontFace ? 1.0 : -1.0);
-                float3 viewDir = normalize(GetWorldSpaceViewDir(i.positionWS));
+                float3 viewDir = viewOffset / max(0.001, distanceToWall);
                 half rim = pow(1.0 - saturate(abs(dot(n, viewDir))), _RimPower);
 
                 float t = _Time.y * _ScrollSpeed;
@@ -71,7 +75,7 @@ Shader "SwordArt/EnergyDome"
                 half band = 0.5 + 0.5 * sin(i.positionWS.y * 0.6 - t * 6.0);
                 half pulse = 0.85 + 0.15 * sin(_Time.y * 2.0);
 
-                half alpha = (_BaseAlpha + rim * 0.55 + line_ * 0.22 * band) * pulse;
+                half alpha = (_BaseAlpha + rim * 0.55 + line_ * 0.22 * band) * pulse * proximity;
                 return half4(_Color.rgb, saturate(alpha) * _Color.a);
             }
             ENDHLSL

@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using SwordArt.AI;
 using SwordArt.Audio;
 using SwordArt.Core;
@@ -31,6 +32,9 @@ namespace SwordArt.Tournament
         public int PlacementReward;
         public int Total => ParticipationReward + KillReward + PlacementReward;
         public string WinnerName;
+        public float SurvivalTime;
+        public float DamageDealt;
+        public string WeaponsUsed;
         /// <summary>Who eliminated the player ("Зона" for zone damage), null if the player survived.</summary>
         public string KillerName;
     }
@@ -45,6 +49,7 @@ namespace SwordArt.Tournament
         {
             "Viper", "Kestrel", "Dust Devil", "Hound", "Nova", "Raze", "Wraith", "Scorch", "Mirage", "Bolt", "Talon", "Rust"
         };
+        private static readonly string[] Callsigns = { "North", "Zero", "Echo", "Glass", "Arc", "Relay" };
 
         [SerializeField] private GGOPlayer player;
         [SerializeField] private SafeZone zone;
@@ -52,13 +57,16 @@ namespace SwordArt.Tournament
         [SerializeField] private List<BotProfile> botProfiles = new List<BotProfile>();
         [SerializeField] private Transform[] botSpawnPoints;
         [SerializeField] private Transform[] playerSpawnPoints;
-        [SerializeField, Range(1, 11)] private int botCount = 7;
+        [SerializeField, Range(1, 59)] private int botCount = 29;
+        [SerializeField] private int[] participantOptions = { 15, 30, 40 };
+        [SerializeField] private float matchLimit = 850f;
         [SerializeField] private float countdownSeconds = 5f;
 
         private readonly List<Participant> _participants = new List<Participant>();
         private readonly List<BotController> _bots = new List<BotController>();
         private float _matchStart;
         private string _playerKiller;
+        private float _survivalTime;
 
         /// <summary>Raised when the match state changes.</summary>
         public event Action<MatchState> StateChanged;
@@ -79,6 +87,7 @@ namespace SwordArt.Tournament
         public IReadOnlyList<BotController> Bots => _bots;
         public MatchResult Result { get; private set; }
         public float MatchTime => State == MatchState.InProgress ? Time.time - _matchStart : Result?.Duration ?? 0f;
+        public int ConfiguredParticipants => botCount + 1;
 
         /// <summary>Number of participants still alive.</summary>
         public int AliveCount
@@ -118,6 +127,25 @@ namespace SwordArt.Tournament
         }
 
         private void OnDestroy() => UI.PauseMenu.LogoutRequested -= Logout;
+
+        private void Update()
+        {
+            if (State != MatchState.InProgress || MatchTime < matchLimit) return;
+            var finalists = _participants.Where(p => p.IsAlive)
+                .OrderByDescending(p => p.Health.Normalized)
+                .ThenByDescending(p => p.Kills)
+                .ThenBy(p => Vector3.SqrMagnitude(p.transform.position - zone.Center)).ToArray();
+            for (int i = 0; i < finalists.Length; i++) finalists[i].Placement = i + 1;
+            StartCoroutine(EndAfterDelay(finalists.FirstOrDefault(), 1.5f));
+        }
+
+        public void CycleParticipantCount()
+        {
+            if (State != MatchState.Lobby || participantOptions.Length == 0) return;
+            int current = Array.IndexOf(participantOptions, ConfiguredParticipants);
+            botCount = Mathf.Clamp(participantOptions[(current + 1) % participantOptions.Length] - 1, 1, botSpawnPoints.Length);
+            GameManager.Instance.UI.Notify($"Формат турнира: {ConfiguredParticipants} участников", NotificationKind.Info);
+        }
 
         /// <summary>Registers the player and starts the match sequence (lobby terminal).</summary>
         public void RegisterForMatch()
@@ -160,18 +188,17 @@ namespace SwordArt.Tournament
                 Debug.LogError("[Tournament] Bot prefab, profiles or spawn points are missing.");
                 return;
             }
-            var names = new List<string>(DefaultBotNames);
-            var spawns = new List<Transform>(botSpawnPoints);
-            for (int i = 0; i < botCount; i++)
+            var names = new List<string>(DefaultBotNames.Length * Callsigns.Length);
+            foreach (string prefix in Callsigns)
+            foreach (string name in DefaultBotNames)
+                names.Add(prefix + " " + name.Replace(" ", ""));
+            var spawns = botSpawnPoints.Where(point => point != null).Distinct().ToList();
+            int count = Mathf.Min(botCount, spawns.Count, names.Count);
+            for (int i = 0; i < count; i++)
             {
-                Transform spawn;
-                if (spawns.Count > 0)
-                {
-                    int s = UnityEngine.Random.Range(0, spawns.Count);
-                    spawn = spawns[s];
-                    spawns.RemoveAt(s);
-                }
-                else spawn = botSpawnPoints[i % botSpawnPoints.Length];
+                int s = PickBotSpawn(spawns);
+                Transform spawn = spawns[s];
+                spawns.RemoveAt(s);
 
                 var bot = Instantiate(botPrefab, spawn.position, spawn.rotation);
                 int n = UnityEngine.Random.Range(0, names.Count);
@@ -183,6 +210,25 @@ namespace SwordArt.Tournament
                 _participants.Add(bot.Self);
                 bot.Self.Eliminated += OnEliminated;
             }
+        }
+
+        private int PickBotSpawn(List<Transform> candidates)
+        {
+            if (_bots.Count == 0) return UnityEngine.Random.Range(0, candidates.Count);
+            int best = 0;
+            float highest = -1;
+            for (int i = 0; i < candidates.Count; i++)
+            {
+                var location = candidates[i].position;
+                float nearest = float.PositiveInfinity;
+                foreach (var bot in _bots)
+                    nearest = Mathf.Min(nearest, (bot.transform.position - location).sqrMagnitude);
+                float score = nearest * UnityEngine.Random.Range(.87f, 1.13f);
+                if (score <= highest) continue;
+                highest = score;
+                best = i;
+            }
+            return best;
         }
 
         private Transform PickPlayerSpawn()
@@ -214,8 +260,8 @@ namespace SwordArt.Tournament
             if (victim.IsPlayer)
             {
                 _playerKiller = killer != null ? killer.DisplayName : "Зона";
-                StartCoroutine(EndAfterDelay(false, 2.5f));
-                return;
+                _survivalTime = MatchTime;
+                StartCoroutine(player.Spectate(this));
             }
             if (AliveCount <= 1)
             {
@@ -223,30 +269,31 @@ namespace SwordArt.Tournament
                 foreach (var p in _participants)
                     if (p != null && p.IsAlive) winner = p;
                 if (winner != null) winner.Placement = 1;
-                StartCoroutine(EndAfterDelay(winner != null && winner.IsPlayer, 1.5f));
+                StartCoroutine(EndAfterDelay(winner, 1.5f));
             }
         }
 
-        private IEnumerator EndAfterDelay(bool won, float delay)
+        private IEnumerator EndAfterDelay(Participant winner, float delay)
         {
+            if (State != MatchState.InProgress) yield break;
             SetState(MatchState.Finished);
             if (zone != null) zone.Stop();
+            if (player.Health.IsAlive) player.SetLocked(true);
             foreach (var bot in _bots)
                 if (bot != null) bot.Deactivate();
-            Result = BuildResult(won);
+            yield return null;
+            Result = BuildResult(winner);
             ApplyRewards(Result);
             yield return new WaitForSeconds(delay);
             MatchFinished?.Invoke(Result);
         }
 
-        private MatchResult BuildResult(bool won)
+        private MatchResult BuildResult(Participant winner)
         {
             var economy = GameManager.Instance.Config.economy;
             var me = player.Participant;
+            bool won = winner != null && winner.IsPlayer;
             int placement = won ? 1 : Mathf.Max(1, me.Placement);
-            Participant winner = null;
-            foreach (var p in _participants)
-                if (p != null && p.IsAlive) winner = p;
             return new MatchResult
             {
                 Won = won,
@@ -258,6 +305,9 @@ namespace SwordArt.Tournament
                 KillReward = me.Kills * economy.rewardPerKill,
                 PlacementReward = won ? economy.winReward : placement <= 3 ? economy.podiumReward : 0,
                 WinnerName = won ? me.DisplayName : winner != null ? winner.DisplayName : "—",
+                SurvivalTime = me.IsAlive ? Time.time - _matchStart : _survivalTime,
+                DamageDealt = player.Weapons.DamageDealt,
+                WeaponsUsed = string.Join(", ", player.Weapons.UsedWeapons),
                 KillerName = _playerKiller
             };
         }

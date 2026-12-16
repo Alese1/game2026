@@ -7,15 +7,15 @@ EditorBuildSettings:
   m_Scenes:
   - enabled: 1
     path: Assets/_Project/Scenes/Bootstrap/MainMenu.unity
-    guid: 00000000000000000000000000000000
+    guid: 41fa01087a1b3c2489133b228b07eef6
   - enabled: 1
     path: Assets/_Project/Scenes/RealWorld/City.unity
-    guid: 00000000000000000000000000000000
+    guid: 203a519c8acf74d4fa42b760f5ea4720
   - enabled: 1
     path: Assets/_Project/Scenes/Apartment/Apartment.unity
-    guid: 00000000000000000000000000000000
+    guid: 651b7c243d9d3d141ad3110a602e830a
   - enabled: 1
     path: Assets/_Project/Scenes/GGO/GGO_Arena.unity
-    guid: 00000000000000000000000000000000
+    guid: 0ae7aeda2f7ad2b4da70856687686b55
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}

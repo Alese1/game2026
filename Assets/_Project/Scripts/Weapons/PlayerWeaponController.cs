@@ -21,6 +21,8 @@ namespace SwordArt.Weapons
             public WeaponData Data;
             public GameObject View;
             public Transform Muzzle;
+            public Transform Blade;
+            public Renderer[] Renderers;
             public int Ammo;
             public int Reserve;
         }
@@ -45,6 +47,8 @@ namespace SwordArt.Weapons
         private Vector3 _sway;
         private bool _hidden;
         private float _bobPhase;
+        private float _swingTimer;
+        private readonly HashSet<string> _usedWeapons = new HashSet<string>();
 
         /// <summary>Raised when ammo, reload state or the active weapon changes.</summary>
         public event Action Changed;
@@ -65,6 +69,8 @@ namespace SwordArt.Weapons
 
         /// <summary>Current spread half-angle in degrees (drives the HUD bullet circle).</summary>
         public float CurrentSpread { get; private set; }
+        public float DamageDealt { get; private set; }
+        public IEnumerable<string> UsedWeapons => _usedWeapons;
 
         /// <summary>Equips the given weapons. Extra magazines come from ammo packs.</summary>
         public void Initialize(IList<WeaponData> weapons, string selectedId, int extraMagazines)
@@ -87,6 +93,8 @@ namespace SwordArt.Weapons
                     Data = data,
                     View = view,
                     Muzzle = muzzle,
+                    Blade = System.Array.Find(view.GetComponentsInChildren<Transform>(true), part => part.name == "Blade"),
+                    Renderers = view.GetComponentsInChildren<Renderer>(true),
                     Ammo = data.magazineSize,
                     Reserve = data.magazineSize * Mathf.Max(0, data.reserveMagazines + extraMagazines)
                 });
@@ -94,6 +102,7 @@ namespace SwordArt.Weapons
 
             int index = _slots.FindIndex(s => s.Data.id == selectedId);
             _current = -1;
+            _pendingSwitch = -1;
             Equip(index >= 0 ? index : 0, true);
         }
 
@@ -113,6 +122,8 @@ namespace SwordArt.Weapons
                 s.Reserve = s.Data.magazineSize * Mathf.Max(0, s.Data.reserveMagazines + extraMagazines);
             }
             _reloading = false;
+            _usedWeapons.Clear();
+            DamageDealt = 0f;
             Changed?.Invoke();
         }
 
@@ -150,11 +161,13 @@ namespace SwordArt.Weapons
             if (Current != null) Current.View.SetActive(false);
             _current = index;
             _reloading = false;
+            _swingTimer = 0f;
             Current.View.SetActive(true);
             _switchBlend = instant ? 1f : 0f;
             _nextFire = Time.time + 0.25f;
             var gm = GameManager.Instance;
-            if (gm != null) gm.Inventory.SelectedWeaponId = Current.Data.id;
+            if (gm != null)
+                gm.Inventory.SelectedWeaponId = Current.Data.id;
             Changed?.Invoke();
         }
 
@@ -167,9 +180,10 @@ namespace SwordArt.Weapons
             var actions = gm.Input;
 
             HandleSwitching(input, actions);
+            slot = Current;
 
-            bool aiming = input && actions.Aim.IsPressed() && !_reloading && _switchBlend > 0.9f;
-            _aim = Mathf.MoveTowards(_aim, aiming ? 1f : 0f, Time.deltaTime * (slot.Data.hasScope ? 4.5f : 7f));
+            bool aiming = !slot.Data.IsMelee && input && actions.Aim.IsPressed() && !_reloading && _switchBlend > 0.9f;
+            _aim = Mathf.MoveTowards(_aim, aiming ? 1f : 0f, Time.deltaTime * slot.Data.aimSpeed);
             float targetFov = Mathf.Lerp(baseFov, slot.Data.aimFov, _aim);
             playerCamera.fieldOfView = Mathf.Lerp(playerCamera.fieldOfView, targetFov, Time.deltaTime * 18f);
 
@@ -186,7 +200,7 @@ namespace SwordArt.Weapons
             bool trigger = input && (slot.Data.automatic ? actions.Fire.IsPressed() : actions.Fire.WasPressedThisFrame());
             if (trigger && Time.time >= _nextFire && !_reloading && _switchBlend > 0.9f)
             {
-                if (slot.Ammo > 0) Fire(slot);
+                if (slot.Ammo > 0 || slot.Data.IsMelee) Fire(slot);
                 else
                 {
                     _nextFire = Time.time + 0.3f;
@@ -211,6 +225,7 @@ namespace SwordArt.Weapons
                     if (Current != null) Current.View.SetActive(false);
                     _current = -1;
                     Equip(next, true);
+                    GameManager.Instance.Audio.Play2D(Sfx.VirtualEquip, 0.4f);
                     _switchBlend = 0f;
                 }
                 return;
@@ -236,39 +251,49 @@ namespace SwordArt.Weapons
         {
             var data = slot.Data;
             _nextFire = Time.time + data.FireInterval;
-            slot.Ammo--;
+            _usedWeapons.Add(data.displayName);
+            if (!data.IsMelee) slot.Ammo--;
 
             Vector3 origin = playerCamera.transform.position;
-            Vector3 dir = Hitscan.ApplySpread(playerCamera.transform.forward, CurrentSpread);
-            // Headshot multiplier is applied by the target's Hitbox.
-            var result = Hitscan.Fire(origin, dir, data.range, data.damage, motor != null ? motor.gameObject : gameObject, hitMask, data.headshotMultiplier);
-
             Vector3 muzzle = slot.Muzzle.position;
-            CombatFX.MuzzleFlash(muzzle, playerCamera.transform.forward, data.tracerColor);
-            CombatFX.Tracer(muzzle, result.Point, data.tracerColor);
-
             var audio = GameManager.Instance.Audio;
-            Sfx shot = data.weaponType switch
+            bool hit = false, killed = false, headshot = false;
+            int pellets = Mathf.Max(1, data.pellets);
+            for (int i = 0; i < pellets; i++)
             {
-                WeaponType.Pistol => Sfx.GunshotPistol,
-                WeaponType.SniperRifle => Sfx.GunshotSniper,
-                _ => Sfx.GunshotRifle
-            };
-            audio.Play2D(shot, 0.55f, data.soundPitch * UnityEngine.Random.Range(0.95f, 1.05f));
+                Vector3 dir = Hitscan.ApplySpread(playerCamera.transform.forward, data.IsMelee ? 0f : CurrentSpread);
+                var result = Hitscan.Fire(origin, dir, data.range, data.damage,
+                    motor != null ? motor.gameObject : gameObject, hitMask, data.headshotMultiplier,
+                    !data.IsMelee && i == 0, data.IsMelee ? (data.photonBlade ? 0.37f : 0.2f) : 0f);
+                DamageDealt += result.DamageDealt;
+                hit |= result.DamageDealt > 0f;
+                killed |= result.Killed;
+                headshot |= result.Headshot;
+                if (!data.IsMelee && i < 3) CombatFX.Tracer(muzzle, result.Point, data.tracerColor);
+            }
+            if (data.IsMelee)
+            {
+                _swingTimer = 0.28f;
+                if (data.photonBlade)
+                    CombatFX.Tracer(muzzle, origin + playerCamera.transform.forward * 1.5f - playerCamera.transform.right * 0.85f,
+                        data.tracerColor);
+            }
+            else CombatFX.MuzzleFlash(muzzle, playerCamera.transform.forward, data.tracerColor);
+            audio.Play2D(data.ShotSound, 0.55f, data.soundPitch * UnityEngine.Random.Range(0.95f, 1.05f));
 
             float aimFactor = Mathf.Lerp(1f, 0.55f, _aim);
             motor?.AddRecoil(data.recoil * aimFactor, UnityEngine.Random.Range(-data.recoilHorizontal, data.recoilHorizontal) * aimFactor);
             _kick += new Vector3(0f, 0.01f, -0.06f) * (0.6f + data.recoil * 0.4f);
             _bloom = Mathf.Min(_bloom + data.recoil * 0.45f, data.spread * 2.5f + 2f);
 
-            if (result.Victim != null)
+            if (hit)
             {
-                if (result.Killed) audio.Play2D(Sfx.KillConfirm, 0.7f);
-                else audio.Play2D(Sfx.HitMarker, 0.6f, result.Headshot ? 1.4f : 1f);
-                HitConfirmed?.Invoke(result.Killed, result.Headshot);
+                if (killed) audio.Play2D(Sfx.KillConfirm, 0.7f);
+                else audio.Play2D(Sfx.HitMarker, 0.6f, headshot ? 1.4f : 1f);
+                HitConfirmed?.Invoke(killed, headshot);
             }
 
-            if (slot.Ammo == 0 && slot.Reserve > 0) StartReload(0.15f);
+            if (!data.IsMelee && slot.Ammo == 0 && slot.Reserve > 0) StartReload(0.15f);
             Changed?.Invoke();
         }
 
@@ -290,7 +315,7 @@ namespace SwordArt.Weapons
         public void StartReload(float extraDelay = 0f)
         {
             var slot = Current;
-            if (slot == null || _reloading || slot.Ammo >= slot.Data.magazineSize || slot.Reserve <= 0) return;
+            if (slot == null || slot.Data.IsMelee || _reloading || slot.Ammo >= slot.Data.magazineSize || slot.Reserve <= 0) return;
             _reloading = true;
             _reloadEnd = Time.time + slot.Data.reloadTime + extraDelay;
             GameManager.Instance.Audio.Play2D(Sfx.Reload, 0.7f);
@@ -333,12 +358,20 @@ namespace SwordArt.Weapons
             bool sprinting = motor != null && motor.IsSprinting;
             Quaternion rot = Quaternion.Euler(-_kick.z * 60f + reloadDip * 25f + lowered * 30f + (sprinting ? 12f : 0f),
                                               sprinting ? -25f : 0f, reloadDip * -20f);
+            if (data.IsMelee)
+            {
+                _swingTimer = Mathf.Max(0f, _swingTimer - Time.deltaTime);
+                float swing = Mathf.Sin(_swingTimer / 0.28f * Mathf.PI);
+                rot *= Quaternion.Euler(-17f - 28f * swing, -8f - 74f * swing, 10f + 50f * swing);
+                if (data.photonBlade && slot.Blade != null)
+                    slot.Blade.localScale = new Vector3(1f, 1f, Mathf.Max(0.01f, _switchBlend));
+            }
             view.localPosition = Vector3.Lerp(view.localPosition, pos, Time.deltaTime * 20f);
             view.localRotation = Quaternion.Slerp(view.localRotation, rot, Time.deltaTime * 14f);
 
             // Hide the view model behind the scope overlay.
             bool hide = IsScoped;
-            foreach (var r in slot.View.GetComponentsInChildren<Renderer>())
+            foreach (var r in slot.Renderers)
                 if (r.enabled == hide) r.enabled = !hide;
         }
     }

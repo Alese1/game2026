@@ -436,6 +436,12 @@ namespace SwordArt.EditorTools
         public static NPCController CreateNpc(string dataAsset, string model, Vector3 position, float yaw, Transform parent, Transform[] route)
         {
             var data = AssetDatabase.LoadAssetAtPath<NPCData>(ProjectSetup.Root + "ScriptableObjects/NPC/" + dataAsset + ".asset");
+            return CreateNpc(data, model, position, yaw, parent, route);
+        }
+
+        public static NPCController CreateNpc(NPCData data, string model, Vector3 position, float yaw, Transform parent,
+            Transform[] route, bool showNameTag = true)
+        {
             var go = new GameObject("NPC_" + data.displayName);
             go.transform.SetParent(parent, false);
             go.transform.SetPositionAndRotation(position, Quaternion.Euler(0f, yaw, 0f));
@@ -452,8 +458,9 @@ namespace SwordArt.EditorTools
             anim.Configure(m.transform, false);
             go.AddComponent<CharacterAppearance>().Configure(data.shirtColor, data.pantsColor, data.hairColor, data.skinColor);
             var npc = go.AddComponent<NPCController>();
-            npc.Configure(data, route, anim);
-            go.AddComponent<WorldNameTag>().Configure(data.displayName, data.role, new Color(0.85f, 0.95f, 1f), 2.15f, 14f);
+            npc.Configure(data, route);
+            if (showNameTag)
+                go.AddComponent<WorldNameTag>().Configure(data.displayName, data.role, new Color(0.85f, 0.95f, 1f), 2.15f, 14f);
             SetLayerRecursive(go, LayerMask.NameToLayer(ProjectSetup.CharacterLayer));
             return npc;
         }

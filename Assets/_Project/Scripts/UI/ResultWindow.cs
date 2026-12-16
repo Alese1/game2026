@@ -28,8 +28,10 @@ namespace SwordArt.UI
             string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
             _details.text =
                 $"Место: <b>#{result.Placement}</b> из {result.Participants}\n" +
-                $"Убийств: <b>{result.Kills}</b>\n" +
-                $"Время матча: {(int)(result.Duration / 60):00}:{(int)(result.Duration % 60):00}\n\n" +
+                $"Устранения: <b>{result.Kills}</b> · Урон: {result.DamageDealt:0}\n" +
+                $"Выживание: {(int)(result.SurvivalTime / 60):00}:{(int)(result.SurvivalTime % 60):00}\n" +
+                $"Матч: {(int)(result.Duration / 60):00}:{(int)(result.Duration % 60):00} · Победитель: {result.WinnerName}\n" +
+                $"Оружие: {(string.IsNullOrEmpty(result.WeaponsUsed) ? "—" : result.WeaponsUsed)}\n\n" +
                 $"Участие: +{result.ParticipationReward} кр.\n" +
                 $"Убийства: +{result.KillReward} кр.\n" +
                 $"{(result.Won ? "Победа" : "Призовое место")}: +{result.PlacementReward} кр.\n" +

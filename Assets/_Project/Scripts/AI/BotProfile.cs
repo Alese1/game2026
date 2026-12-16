@@ -11,6 +11,9 @@ namespace SwordArt.AI
     {
         public string archetype = "Rifleman";
         public WeaponData weapon;
+        public WeaponData[] loadout;
+        [Range(.1f, 1f)] public float perceptionInterval = .23f;
+        [Range(12f, 90f)] public float explorationRadius = 44f;
         public float maxHealth = 100f;
 
         [Header("Perception")]

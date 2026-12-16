@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa324af7e75a360429508be36ac7a6e7, type: 3}
+  m_Name: Bot_GGO_runner
+  m_EditorClassIdentifier: Assembly-CSharp::SwordArt.AI.BotProfile
+  archetype: "\u041C\u043E\u0431\u0438\u043B\u044C\u043D\u044B\u0439"
+  weapon: {fileID: 11400000, guid: e3fc28e8a8dc0b549882dddc6e1e9fbd, type: 2}
+  loadout:
+  - {fileID: 11400000, guid: e3fc28e8a8dc0b549882dddc6e1e9fbd, type: 2}
+  - {fileID: 11400000, guid: 3eb0b139401a0574fb1713a23b5d648f, type: 2}
+  - {fileID: 11400000, guid: b50351f8fb3fe254f8e0bc6b9c1c3ed7, type: 2}
+  - {fileID: 11400000, guid: dfbf1393c6c1f554eb7ea146c39f943d, type: 2}
+  - {fileID: 11400000, guid: 9095655ff1e75ee4f97dcfcb335751cd, type: 2}
+  - {fileID: 11400000, guid: 73b607aec285e614f95ace3d11326978, type: 2}
+  - {fileID: 11400000, guid: ae98f45969f19964ea77354800b04e4b, type: 2}
+  - {fileID: 11400000, guid: 623c2582f399ab14f8fc0acc182c4242, type: 2}
+  perceptionInterval: 0.225
+  explorationRadius: 69
+  maxHealth: 100
+  sightRange: 54.64
+  fieldOfView: 120
+  hearingRange: 45
+  reactionTime: 0.5
+  spreadMultiplier: 2.9
+  damageMultiplier: 0.51
+  aimTime: 0.48
+  burstSize: {x: 3, y: 6}
+  burstPause: {x: 0.5, y: 1.2}
+  preferredMinDistance: 6.9300003
+  preferredMaxDistance: 21
+  coverHealthThreshold: 0.42
+  walkSpeed: 3.7409997
+  runSpeed: 6.45
+  outfitColor: {r: 0.35, g: 0.35, b: 0.51, a: 1}
+  accentColor: {r: 0.9, g: 0.4, b: 0.2, a: 1}

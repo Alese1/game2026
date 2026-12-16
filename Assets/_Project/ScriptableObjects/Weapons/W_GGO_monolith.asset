@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1024594d8de326641bddd5cc59913c54, type: 3}
+  m_Name: W_GGO_monolith
+  m_EditorClassIdentifier: Assembly-CSharp::SwordArt.Weapons.WeaponData
+  id: weapon_ggo_monolith
+  displayName: Monolith
+  description: "\u0422\u044F\u0436\u0451\u043B\u0430\u044F \u0438\u043C\u043F\u0443\u043B\u044C\u0441\u043D\u0430\u044F
+    \u0441\u0438\u0441\u0442\u0435\u043C\u0430 \u0441 \u043C\u0430\u043A\u0441\u0438\u043C\u0430\u043B\u044C\u043D\u044B\u043C
+    \u043C\u0430\u0433\u0430\u0437\u0438\u043D\u043E\u043C \u0438 \u043D\u0438\u0437\u043A\u043E\u0439
+    \u043C\u043E\u0431\u0438\u043B\u044C\u043D\u043E\u0441\u0442\u044C\u044E."
+  icon: {fileID: 21300000, guid: c232642fc4a84ac42b107ac65490278c, type: 3}
+  accentColor: {r: 0.26, g: 0.9, b: 1, a: 1}
+  itemType: 0
+  maxStack: 1
+  weaponType: 5
+  rarity: 4
+  aimSpeed: 3.8
+  pellets: 1
+  energy: 1
+  photonBlade: 0
+  damage: 24
+  fireRate: 7.7
+  range: 165
+  spread: 3.45
+  aimSpread: 0.9315001
+  automatic: 1
+  magazineSize: 82
+  reserveMagazines: 3
+  reloadTime: 4.8
+  headshotMultiplier: 1.85
+  recoil: 1.2
+  recoilHorizontal: 0.252
+  aimFov: 50
+  hasScope: 0
+  mobility: 0.73
+  modelPrefab: {fileID: 3717842581848363803, guid: 125c5b30dab075c41bd90f648627a4b5, type: 3}
+  viewOffset: {x: 0.22, y: -0.24, z: 0.44}
+  aimOffset: {x: 0, y: -0.146, z: 0.3}
+  muzzleLocalPosition: {x: 0.00000006923884, y: 0.064, z: 0.792}
+  tracerColor: {r: 0.26, g: 0.9, b: 1, a: 1}
+  soundPitch: 1.236

@@ -24,7 +24,13 @@ namespace SwordArt.Audio
         CountdownGo,
         LinkStart,
         Heal,
-        Footstep
+        Footstep,
+        TokyoCrosswalk,
+        TokyoStorefront,
+        VirtualPulse,
+        VirtualScatter,
+        VirtualSwing,
+        VirtualEquip
     }
 
     /// <summary>
@@ -131,6 +137,12 @@ namespace SwordArt.Audio
             _clips[Sfx.LinkStart] = Sweep("link", 1.4f, 220f, 1760f, 0.35f, false);
             _clips[Sfx.Heal] = Sweep("heal", 0.5f, 600f, 1200f, 0.25f, false);
             _clips[Sfx.Footstep] = Gunshot("step", 0.08f, 0.15f, 60f);
+            _clips[Sfx.TokyoCrosswalk] = Chime("tokyo_crosswalk", new[] { 980f, 1310f }, 0.64f);
+            _clips[Sfx.TokyoStorefront] = Chime("tokyo_storefront", new[] { 660f, 880f, 1100f, 990f }, 1.85f);
+            _clips[Sfx.VirtualPulse] = Sweep("virtual_pulse", 0.21f, 1080f, 140f, 0.64f, false);
+            _clips[Sfx.VirtualScatter] = Gunshot("virtual_scatter", 0.43f, 0.9f, 12f);
+            _clips[Sfx.VirtualSwing] = Sweep("virtual_swing", 0.19f, 630f, 150f, 0.42f, false);
+            _clips[Sfx.VirtualEquip] = Clicks("virtual_equip", new[] { 0f, 0.09f });
         }
 
         private static AudioClip Create(string name, float[] data)

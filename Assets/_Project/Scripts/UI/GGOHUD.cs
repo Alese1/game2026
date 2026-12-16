@@ -20,6 +20,8 @@ namespace SwordArt.UI
         [Tooltip("Half size of the arena in metres (minimap scale).")]
         [SerializeField] private float mapRadius = 130f;
         [SerializeField] private Vector3 mapCenter = Vector3.zero;
+        [SerializeField] private Vector3[] districtPositions;
+        [SerializeField] private string[] districtLabels;
 
         private readonly UITheme _t = UITheme.Virtual;
         private RectTransform _root;
@@ -66,6 +68,9 @@ namespace SwordArt.UI
 
         private CanvasGroup _stats;
         private Text _statsText;
+        private Text _statsRight;
+        private float _nextText;
+        private float _nextStats;
 
         private float _centerTimer;
         private float _damageFlash;
@@ -78,6 +83,12 @@ namespace SwordArt.UI
             tournament = manager;
             mapCenter = center;
             mapRadius = radius;
+        }
+
+        public void ConfigureDistricts(Vector3[] positions, string[] labels)
+        {
+            districtPositions = positions;
+            districtLabels = labels;
         }
 
         private void Start()
@@ -246,6 +257,15 @@ namespace SwordArt.UI
 
             _nextRing = UIKit.Image(_minimap, "NextZone", new Color(1f, 1f, 1f, 0.7f), UIKit.Ring, false).rectTransform;
             _zoneRing = UIKit.Image(_minimap, "Zone", new Color(0.35f, 0.75f, 1f, 1f), UIKit.Ring, false).rectTransform;
+            for (int i = 0; districtPositions != null && i < districtPositions.Length; i++)
+            {
+                var location = districtPositions[i] - mapCenter;
+                var p = new Vector2(location.x, location.z) * (115f / mapRadius);
+                UIKit.Image(_minimap, "District dot", _t.Secondary, UIKit.Circle, false).rectTransform
+                    .PlaceAt(Vector2.one * .5f, p, new Vector2(5, 5));
+                UIKit.Text(_minimap, districtLabels[i], districtLabels[i], 11, _t.Text, TextAnchor.MiddleCenter)
+                    .rectTransform.PlaceAt(Vector2.one * .5f, p + Vector2.down * 9f, new Vector2(70, 15));
+            }
             _playerDot = UIKit.Image(_minimap, "Player", _t.Accent, UIKit.Circle, false).rectTransform;
             _playerDot.sizeDelta = new Vector2(10, 10);
             var arrow = UIKit.Image(_playerDot, "Dir", _t.Accent);
@@ -262,11 +282,15 @@ namespace SwordArt.UI
         private void BuildStats()
         {
             var panel = UIKit.Panel(_root, "Stats", _t, true);
-            panel.rectTransform.PlaceAt(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(760, 620));
+            panel.rectTransform.PlaceAt(new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(1060, 695));
             _stats = panel.gameObject.AddComponent<CanvasGroup>();
             _stats.alpha = 0f;
-            _statsText = UIKit.Text(panel.transform, "Text", "", 22, _t.Text, TextAnchor.UpperLeft);
-            _statsText.rectTransform.Stretch(30);
+            _statsText = UIKit.Text(panel.transform, "Roster A", "", 18, _t.Text, TextAnchor.UpperLeft);
+            _statsRight = UIKit.Text(panel.transform, "Roster B", "", 18, _t.Text, TextAnchor.UpperLeft);
+            _statsText.rectTransform.Place(Vector2.zero, new Vector2(.5f, 1), new Vector2(.5f, .5f),
+                new Vector2(15, 0), new Vector2(-60, -55));
+            _statsRight.rectTransform.Place(new Vector2(.5f, 0), Vector2.one, new Vector2(.5f, .5f),
+                new Vector2(15, 0), new Vector2(-60, -55));
         }
 
         // ---------------- Events ----------------
@@ -320,6 +344,8 @@ namespace SwordArt.UI
             }
             if (killer != null && killer.IsPlayer)
                 ShowCenter("", $"Вы устранили {victim.DisplayName}", 2f, 40);
+            if (victim.IsPlayer)
+                ShowCenter($"МЕСТО #{victim.Placement}", "Оставшиеся участники продолжают матч. Итоги появятся после завершения.", 6f, 42);
         }
 
         private void OnMatchFinished(MatchResult result) => _result.Show(result, tournament);
@@ -340,6 +366,8 @@ namespace SwordArt.UI
             var player = tournament.Player;
             var weapons = player.Weapons;
             var gm = GameManager.Instance;
+            bool refreshText = Time.unscaledTime >= _nextText;
+            if (refreshText) _nextText = Time.unscaledTime + .12f;
 
             // Crosshair / bullet circle.
             var cam = player.Motor.Camera;
@@ -370,9 +398,12 @@ namespace SwordArt.UI
             float lag = Mathf.MoveTowards(_healthLag.rectTransform.anchorMax.x, hp, Time.deltaTime * 0.4f);
             _healthLag.rectTransform.anchorMax = new Vector2(Mathf.Max(lag, hp), 1f);
             _healthFill.color = hp > 0.5f ? _t.Positive : hp > 0.25f ? _t.Warning : _t.Negative;
-            _healthText.text = $"{Mathf.CeilToInt(health.Current)} / {Mathf.CeilToInt(health.Max)}";
-            _armorText.text = player.Armor != null ? $"БРОНЯ: {player.Armor.displayName} (−{player.Armor.damageReduction * 100:0}%)" : "БРОНЯ: нет";
-            _medkitText.text = $"[H] Аптечки: {player.MedkitCount}";
+            if (refreshText)
+            {
+                _healthText.text = $"{Mathf.CeilToInt(health.Current)} / {Mathf.CeilToInt(health.Max)}";
+                _armorText.text = player.Armor != null ? $"БРОНЯ: {player.Armor.displayName} (−{player.Armor.damageReduction * 100:0}%)" : "БРОНЯ: нет";
+                _medkitText.text = $"[H] Аптечки: {player.MedkitCount}";
+            }
             if (_lastHealth >= 0f && health.Current > _lastHealth) _damageFlash = 0f;
             _lastHealth = health.Current;
 
@@ -382,31 +413,35 @@ namespace SwordArt.UI
 
             // Ammo.
             var slot = weapons.Current;
-            if (slot != null)
+            if (slot != null && refreshText)
             {
                 _weaponName.text = slot.Data.displayName.ToUpperInvariant();
-                _ammoText.text = slot.Ammo.ToString();
+                _ammoText.text = slot.Data.IsMelee ? "∞" : slot.Ammo.ToString();
                 _ammoText.color = slot.Ammo == 0 ? _t.Negative : slot.Ammo <= slot.Data.magazineSize / 4 ? _t.Warning : _t.Text;
-                _reserveText.text = "/ " + slot.Reserve;
+                _reserveText.text = slot.Data.IsMelee ? "" : "/ " + slot.Reserve;
                 var sb = new System.Text.StringBuilder();
-                for (int i = 0; i < weapons.Slots.Count; i++)
+                for (int i = 0; i < Mathf.Min(3, weapons.Slots.Count); i++)
                 {
                     var s = weapons.Slots[i];
                     string label = $"[{i + 1}] {ShortName(s.Data)}";
                     sb.Append(i == weapons.CurrentIndex ? $"<color=#{Hex(_t.Accent)}>{label}</color>" : label);
                     if (i < weapons.Slots.Count - 1) sb.Append("   ");
                 }
+                if (weapons.Slots.Count > 3) sb.Append($"  ·  Колесо {weapons.CurrentIndex + 1}/{weapons.Slots.Count}");
                 _slotsText.text = sb.ToString();
-                _reloadText.text = weapons.IsReloading ? $"ПЕРЕЗАРЯДКА {weapons.ReloadProgress * 100:0}%"
+                _reloadText.text = slot.Data.IsMelee ? "" : weapons.IsReloading ? $"ПЕРЕЗАРЯДКА {weapons.ReloadProgress * 100:0}%"
                     : slot.Ammo == 0 && slot.Reserve == 0 ? "НЕТ ПАТРОНОВ" : slot.Ammo == 0 ? "[R] ПЕРЕЗАРЯДИТЬ" : "";
             }
 
             // Top bar.
             var state = tournament.State;
             int alive = tournament.AliveCount;
-            _aliveText.text = state == MatchState.Lobby ? "ЛОББИ" : $"В ЖИВЫХ: {alive}";
+            if (refreshText)
+                _aliveText.text = state == MatchState.Lobby ? $"ЛОББИ · {tournament.ConfiguredParticipants}" :
+                    $"{alive}/{tournament.Participants.Count} · УСТР. {player.Participant.Kills}";
             float time = tournament.MatchTime;
-            _timerText.text = state == MatchState.Lobby ? "BoB" : $"{(int)(time / 60):00}:{(int)(time % 60):00}";
+            if (refreshText)
+                _timerText.text = state == MatchState.Lobby ? "BoB" : $"{(int)(time / 60):00}:{(int)(time % 60):00}";
 
             UpdateZone(player);
             UpdateMinimap(player);
@@ -428,7 +463,13 @@ namespace SwordArt.UI
             // Stats panel (hold Tab).
             bool showStats = !InputGate.IsBlocked && gm.Input.Stats.IsPressed();
             _stats.alpha = Mathf.MoveTowards(_stats.alpha, showStats ? 1f : 0f, Time.deltaTime * 10f);
-            if (showStats) _statsText.text = BuildStatsText();
+            if (showStats && Time.unscaledTime >= _nextStats)
+            {
+                _nextStats = Time.unscaledTime + .25f;
+                int split = (tournament.Participants.Count + 1) / 2;
+                _statsText.text = BuildStatsText(0, split);
+                _statsRight.text = BuildStatsText(split, tournament.Participants.Count);
+            }
         }
 
         private void UpdateZone(GGOPlayer player)
@@ -450,7 +491,7 @@ namespace SwordArt.UI
             {
                 _zoneVignette.color = Color.clear;
                 if (zone.IsShrinking) _zoneText.text = $"ЗОНА СУЖАЕТСЯ · этап {zone.PhaseNumber}/{zone.PhaseCount}";
-                else if (zone.PhaseNumber <= zone.PhaseCount) _zoneText.text = $"Сужение зоны через {(int)zone.TimeToNextShrink / 60}:{(int)zone.TimeToNextShrink % 60:00}";
+                else if (zone.HasNextZone) _zoneText.text = $"Этап {zone.PhaseNumber}/{zone.PhaseCount} · сужение через {(int)zone.TimeToNextShrink / 60}:{(int)zone.TimeToNextShrink % 60:00}";
                 else _zoneText.text = "Финальная зона";
             }
         }
@@ -464,7 +505,7 @@ namespace SwordArt.UI
             var zone = tournament.Zone;
             bool zoneActive = zone != null && zone.IsRunning;
             _zoneRing.gameObject.SetActive(zone != null);
-            _nextRing.gameObject.SetActive(zoneActive && zone.PhaseNumber <= zone.PhaseCount);
+            _nextRing.gameObject.SetActive(zoneActive && zone.HasNextZone);
             if (zone != null)
             {
                 _zoneRing.PlaceAt(new Vector2(0.5f, 0.5f), ToMap(zone.Center), Vector2.one * zone.Radius * scale * 2f);
@@ -492,24 +533,26 @@ namespace SwordArt.UI
             }
         }
 
-        private string BuildStatsText()
+        private string BuildStatsText(int from, int to)
         {
             var sb = new System.Text.StringBuilder();
-            sb.AppendLine($"<size=30><color=#{Hex(_t.Accent)}><b>BULLET OF BULLETS — УЧАСТНИКИ</b></color></size>\n");
-            foreach (var p in tournament.Participants)
+            sb.AppendLine(from == 0 ? $"<size=25><color=#{Hex(_t.Accent)}><b>BULLET OF BULLETS</b></color></size>\n"
+                : "<size=25>Участники</size>\n");
+            for (int i = from; i < to; i++)
             {
+                var p = tournament.Participants[i];
                 if (p == null) continue;
                 string status = p.IsAlive ? $"<color=#{Hex(_t.Positive)}>ЖИВ</color>" : $"<color=#{Hex(_t.Negative)}>ВЫБЫЛ #{p.Placement}</color>";
                 string name = p.IsPlayer ? $"<color=#{Hex(_t.Accent)}>{p.DisplayName}</color>" : p.DisplayName;
                 sb.AppendLine($"{name}   ·   убийств: {p.Kills}   ·   {status}");
             }
-            var progress = GameManager.Instance.Data.progress;
-            var player = tournament.Player;
-            sb.AppendLine($"\n<color=#{Hex(_t.Accent)}><b>ЭКИПИРОВКА</b></color>");
-            foreach (var s in player.Weapons.Slots) sb.AppendLine($"• {s.Data.displayName} — {s.Ammo}/{s.Reserve}");
-            sb.AppendLine($"• Броня: {(player.Armor != null ? player.Armor.displayName : "нет")} · Аптечки: {player.MedkitCount}");
-            sb.AppendLine($"\n<color=#{Hex(_t.Accent)}><b>КАРЬЕРА</b></color>");
-            sb.AppendLine($"Турниров: {progress.tournamentsPlayed} · побед: {progress.tournamentsWon} · убийств: {progress.totalKills} · кредиты: {GameManager.Instance.Currency.Credits}");
+            if (from == 0)
+            {
+                var progress = GameManager.Instance.Data.progress;
+                var player = tournament.Player;
+                sb.AppendLine($"\nУрон {player.Weapons.DamageDealt:0} · аптечки {player.MedkitCount}");
+                sb.AppendLine($"Турниры {progress.tournamentsPlayed} · победы {progress.tournamentsWon}");
+            }
             return sb.ToString();
         }
 
@@ -517,6 +560,10 @@ namespace SwordArt.UI
         {
             WeaponType.Pistol => "ПИСТОЛЕТ",
             WeaponType.SniperRifle => "СНАЙПЕРКА",
+            WeaponType.Melee => data.displayName,
+            WeaponType.SMG => "ПП",
+            WeaponType.Shotgun => "ДРОБОВИК",
+            WeaponType.LMG => "ПУЛЕМЁТ",
             _ => "АВТОМАТ"
         };
 

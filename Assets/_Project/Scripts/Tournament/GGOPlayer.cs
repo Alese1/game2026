@@ -5,6 +5,7 @@ using SwordArt.Inventory;
 using SwordArt.Player;
 using SwordArt.UI;
 using SwordArt.Weapons;
+using System.Collections;
 using UnityEngine;
 
 namespace SwordArt.Tournament
@@ -164,6 +165,40 @@ namespace SwordArt.Tournament
                 t += Time.deltaTime * 1.2f;
                 cam.localPosition = Vector3.Lerp(start, start + new Vector3(0f, -1.2f, -0.3f), Mathf.SmoothStep(0f, 1f, t));
                 cam.localRotation = Quaternion.Slerp(Quaternion.identity, Quaternion.Euler(-20f, 0f, 35f), t);
+                yield return null;
+            }
+        }
+
+        public IEnumerator Spectate(TournamentManager tournament)
+        {
+            yield return new WaitForSeconds(1.25f);
+            var camera = motor.Camera != null ? motor.Camera.transform : null;
+            if (camera == null) yield break;
+            Participant target = null;
+            while (tournament.State == MatchState.InProgress)
+            {
+                if (target == null || !target.IsAlive)
+                {
+                    foreach (var participant in tournament.Participants)
+                    {
+                        if (!participant.IsAlive || participant.IsPlayer) continue;
+                        target = participant;
+                        break;
+                    }
+                }
+                if (target != null && target.IsAlive)
+                {
+                    Vector3 eyes = target.ChestPosition + Vector3.up * .32f;
+                    Vector3 offset = -target.transform.forward * 3.8f + Vector3.up * 1.65f;
+                    if (Physics.SphereCast(eyes, .14f, offset.normalized, out var obstacle, offset.magnitude,
+                            Physics.DefaultRaycastLayers & ~(1 << target.gameObject.layer), QueryTriggerInteraction.Ignore))
+                        offset = offset.normalized * Mathf.Max(.35f, obstacle.distance - .18f);
+                    Vector3 position = eyes + offset;
+                    camera.position = Vector3.Lerp(camera.position, position, Mathf.Min(1, Time.deltaTime * 8));
+                    Vector3 look = eyes + target.transform.forward * 2.4f - camera.position;
+                    if (look.sqrMagnitude > .01f)
+                        camera.rotation = Quaternion.Slerp(camera.rotation, Quaternion.LookRotation(look), Mathf.Min(1, Time.deltaTime * 8));
+                }
                 yield return null;
             }
         }

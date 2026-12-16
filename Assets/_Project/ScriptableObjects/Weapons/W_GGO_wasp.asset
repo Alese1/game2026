@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1024594d8de326641bddd5cc59913c54, type: 3}
+  m_Name: W_GGO_wasp
+  m_EditorClassIdentifier: Assembly-CSharp::SwordArt.Weapons.WeaponData
+  id: weapon_ggo_wasp
+  displayName: Wasp
+  description: "\u0411\u044B\u0441\u0442\u0440\u044B\u0439 \u0430\u0432\u0442\u043E\u043C\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0439
+    \u043E\u0433\u043E\u043D\u044C \u0438 \u043A\u043E\u0440\u043E\u0442\u043A\u0430\u044F
+    \u0434\u0438\u0441\u0442\u0430\u043D\u0446\u0438\u044F."
+  icon: {fileID: 21300000, guid: 49528d5bdd085a3418b339c836fc52ac, type: 3}
+  accentColor: {r: 1, g: 0.72, b: 0.35, a: 1}
+  itemType: 0
+  maxStack: 1
+  weaponType: 0
+  rarity: 1
+  aimSpeed: 7.8100004
+  pellets: 1
+  energy: 0
+  photonBlade: 0
+  damage: 12
+  fireRate: 12
+  range: 43
+  spread: 3.4
+  aimSpread: 0.91800004
+  automatic: 1
+  magazineSize: 22
+  reserveMagazines: 4
+  reloadTime: 1.55
+  headshotMultiplier: 1.85
+  recoil: 0.6
+  recoilHorizontal: 0.126
+  aimFov: 57
+  hasScope: 0
+  mobility: 1.09
+  modelPrefab: {fileID: 2084066888286040739, guid: d356743aadbc7c746a81c60d3c7878b9, type: 3}
+  viewOffset: {x: 0.17, y: -0.155, z: 0.43}
+  aimOffset: {x: 0, y: -0.146, z: 0.3}
+  muzzleLocalPosition: {x: 0.000000022904768, y: 0.064, z: 0.262}
+  tracerColor: {r: 1, g: 0.72, b: 0.35, a: 1}
+  soundPitch: 1.308

@@ -21,6 +21,7 @@ namespace SwordArt.Core
         public GameAction Aim { get; }
         public GameAction Reload { get; }
         public GameAction Stats { get; }
+        public GameAction CityMap { get; }
         public GameAction Weapon1 { get; }
         public GameAction Weapon2 { get; }
         public GameAction Weapon3 { get; }
@@ -54,6 +55,7 @@ namespace SwordArt.Core
             Aim = Button("Aim", "<Mouse>/rightButton", "<Gamepad>/leftTrigger");
             Reload = Button("Reload", "<Keyboard>/r", "<Gamepad>/buttonNorth");
             Stats = Button("Stats", "<Keyboard>/tab", "<Gamepad>/select");
+            CityMap = Button("CityMap", "<Keyboard>/m", "<Gamepad>/dpad/up");
             Weapon1 = Button("Weapon1", "<Keyboard>/1", null);
             Weapon2 = Button("Weapon2", "<Keyboard>/2", null);
             Weapon3 = Button("Weapon3", "<Keyboard>/3", null);
@@ -73,7 +75,7 @@ namespace SwordArt.Core
         /// <summary>All actions (for clearing simulated input in tests).</summary>
         public System.Collections.Generic.IEnumerable<GameAction> All => new[]
         {
-            Move, Look, Sprint, Jump, Interact, Pause, Fire, Aim, Reload, Stats, Weapon1, Weapon2, Weapon3, ScrollWeapon, UseMedkit
+            Move, Look, Sprint, Jump, Interact, Pause, Fire, Aim, Reload, Stats, CityMap, Weapon1, Weapon2, Weapon3, ScrollWeapon, UseMedkit
         };
 
         /// <summary>Clears simulated input on every action.</summary>

@@ -1,4 +1,5 @@
 using SwordArt.Inventory;
+using SwordArt.Audio;
 using UnityEngine;
 
 namespace SwordArt.Weapons
@@ -8,8 +9,14 @@ namespace SwordArt.Weapons
     {
         Pistol,
         AssaultRifle,
-        SniperRifle
+        SniperRifle,
+        SMG,
+        Shotgun,
+        LMG,
+        Melee
     }
+
+    public enum WeaponRarity { Common, Uncommon, Rare, Epic, Legendary }
 
     /// <summary>
     /// Ballistic and handling parameters of a GGO firearm. Shared by the player and bots.
@@ -19,6 +26,11 @@ namespace SwordArt.Weapons
     {
         [Header("Combat")]
         public WeaponType weaponType;
+        public WeaponRarity rarity;
+        public float aimSpeed = 7f;
+        [Range(1, 12)] public int pellets = 1;
+        public bool energy;
+        public bool photonBlade;
         [Tooltip("Damage per hit.")] public float damage = 20f;
         [Tooltip("Shots per second.")] public float fireRate = 8f;
         [Tooltip("Maximum effective range in metres.")] public float range = 120f;
@@ -49,5 +61,33 @@ namespace SwordArt.Weapons
 
         /// <summary>Seconds between consecutive shots.</summary>
         public float FireInterval => 1f / Mathf.Max(0.01f, fireRate);
+        public bool IsMelee => weaponType == WeaponType.Melee;
+        public Sfx ShotSound => IsMelee ? Sfx.VirtualSwing : energy ? Sfx.VirtualPulse : weaponType switch
+        {
+            WeaponType.Pistol => Sfx.GunshotPistol,
+            WeaponType.SniperRifle => Sfx.GunshotSniper,
+            WeaponType.Shotgun => Sfx.VirtualScatter,
+            _ => Sfx.GunshotRifle
+        };
+
+        public static string Category(WeaponType type) => type switch
+        {
+            WeaponType.Pistol => "Пистолеты",
+            WeaponType.AssaultRifle => "Винтовки",
+            WeaponType.SniperRifle => "Снайперские",
+            WeaponType.SMG => "ПП",
+            WeaponType.Shotgun => "Дробовики",
+            WeaponType.LMG => "Пулемёты",
+            _ => "Клинки"
+        };
+
+        public string RarityLabel => rarity switch
+        {
+            WeaponRarity.Uncommon => "Улучшенное",
+            WeaponRarity.Rare => "Редкое",
+            WeaponRarity.Epic => "Эпическое",
+            WeaponRarity.Legendary => "Легендарное",
+            _ => "Обычное"
+        };
     }
 }

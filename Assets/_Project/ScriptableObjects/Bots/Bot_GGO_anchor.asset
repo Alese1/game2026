@@ -1,0 +1,38 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fa324af7e75a360429508be36ac7a6e7, type: 3}
+  m_Name: Bot_GGO_anchor
+  m_EditorClassIdentifier: Assembly-CSharp::SwordArt.AI.BotProfile
+  archetype: "\u041E\u0431\u043E\u0440\u043E\u043D\u0430"
+  weapon: {fileID: 11400000, guid: 96ea6646e6ee4db4190dec841d8adcd4, type: 2}
+  loadout:
+  - {fileID: 11400000, guid: 96ea6646e6ee4db4190dec841d8adcd4, type: 2}
+  - {fileID: 11400000, guid: ad54398dc77c0854f810f71231a26206, type: 2}
+  perceptionInterval: 0.25800002
+  explorationRadius: 26
+  maxHealth: 100
+  sightRange: 63.04
+  fieldOfView: 120
+  hearingRange: 45
+  reactionTime: 0.8
+  spreadMultiplier: 2.35
+  damageMultiplier: 0.51
+  aimTime: 0.636
+  burstSize: {x: 3, y: 6}
+  burstPause: {x: 0.5, y: 1.2}
+  preferredMinDistance: 10.2300005
+  preferredMaxDistance: 31
+  coverHealthThreshold: 0.7
+  walkSpeed: 2.7259998
+  runSpeed: 4.7
+  outfitColor: {r: 0.38, g: 0.46, b: 0.46, a: 1}
+  accentColor: {r: 0.9, g: 0.4, b: 0.2, a: 1}

@@ -29,8 +29,6 @@ namespace SwordArt.AI
         [Tooltip("Layers that block sight and bullets (environment + characters).")]
         [SerializeField] private LayerMask sightMask = ~0;
 
-        private const float BotVersusBotDamage = 0.5f;
-
         private readonly StateMachine _fsm = new StateMachine();
         private readonly RaycastHit[] _hits = new RaycastHit[16];
         private NavMeshAgent _agent;
@@ -38,6 +36,9 @@ namespace SwordArt.AI
         private Participant _self;
         private TournamentManager _tournament;
         private Transform _muzzle;
+        private WeaponData _selectedWeapon;
+        private SafeZoneState _safeZone;
+        private ExploreState _explore;
 
         private IdleState _idle;
         private PatrolState _patrol;
@@ -66,7 +67,7 @@ namespace SwordArt.AI
         public bool TargetVisible => _targetVisible;
         public int Ammo => _ammo;
 
-        private WeaponData Weapon => profile != null ? profile.weapon : null;
+        public WeaponData Weapon => _selectedWeapon != null ? _selectedWeapon : profile != null ? profile.weapon : null;
         private Vector3 EyePosition => eye != null ? eye.position : transform.position + Vector3.up * 1.6f;
 
         /// <summary>Configures references (used by the prefab builder).</summary>
@@ -85,10 +86,14 @@ namespace SwordArt.AI
         {
             _tournament = tournament;
             profile = botProfile;
+            _selectedWeapon = profile.loadout != null && profile.loadout.Length > 0
+                ? profile.loadout[Random.Range(0, profile.loadout.Length)] : profile.weapon;
+            _perceptionTimer = Random.Range(.02f, .4f);
             _self.Configure(botName, false);
             _health.SetMax(profile.maxHealth, true);
             _ammo = Weapon != null ? Weapon.magazineSize : 30;
             _agent.speed = profile.walkSpeed;
+            _agent.avoidancePriority = Random.Range(25, 75);
             if (nameTag != null) nameTag.Configure(botName, profile.archetype, new Color(1f, 0.75f, 0.45f), 2.15f, 18f);
             CreateWeaponModel();
             ApplyOutfit();
@@ -121,6 +126,8 @@ namespace SwordArt.AI
             _cover = new CoverState(this);
             _reload = new ReloadState(this);
             _dead = new DeadState(this);
+            _safeZone = new SafeZoneState(this);
+            _explore = new ExploreState(this);
             _health.Damaged += OnDamaged;
             _health.Died += _ => _fsm.ChangeState(_dead);
         }
@@ -142,10 +149,12 @@ namespace SwordArt.AI
                 _perceptionTimer -= Time.deltaTime;
                 if (_perceptionTimer <= 0f)
                 {
-                    _perceptionTimer = 0.15f;
+                    float distance = (_tournament.Player.transform.position - transform.position).sqrMagnitude;
+                    _perceptionTimer = Mathf.Max(.12f, profile.perceptionInterval) * (distance > 140 * 140 ? 1.65f : 1f);
                     Perceive();
                 }
                 TrackZone();
+                if (MustReturnToZone && _fsm.Current != _safeZone) _fsm.ChangeState(_safeZone);
             }
             _fsm.Tick(Time.deltaTime);
             if (characterAnimator != null) characterAnimator.SpeedOverride = _agent.enabled ? _agent.velocity.magnitude : 0f;
@@ -158,8 +167,10 @@ namespace SwordArt.AI
             if (_tournament == null || profile == null) return;
             Participant best = null;
             float bestDistance = float.MaxValue;
-            foreach (var p in _tournament.Participants)
+            var participants = _tournament.Participants;
+            for (int i = 0; i < participants.Count; i++)
             {
+                var p = participants[i];
                 if (p == null || p == _self || !p.IsAlive) continue;
                 Vector3 to = p.ChestPosition - EyePosition;
                 float d = to.magnitude;
@@ -258,7 +269,7 @@ namespace SwordArt.AI
         private bool MoveTo(Vector3 position, bool run)
         {
             if (!AgentReady) return false;
-            if (!NavMesh.SamplePosition(position, out var hit, 10f, NavMesh.AllAreas)) return false;
+            if (!NavMesh.SamplePosition(position, out var hit, 16f, NavMesh.AllAreas)) return false;
             _agent.isStopped = false;
             _agent.speed = run ? profile.runSpeed : profile.walkSpeed;
             return _agent.SetDestination(hit.position);
@@ -312,14 +323,17 @@ namespace SwordArt.AI
             // Bots shoot "half-aimed": between ADS and hip spread, scaled by skill.
             float spread = Mathf.Lerp(weapon.aimSpread, weapon.spread, 0.35f) * profile.spreadMultiplier;
             // Bot-vs-bot fights are slowed down so matches last long enough for the player to matter.
-            float damage = weapon.damage * profile.damageMultiplier * (_target != null && !_target.IsPlayer ? BotVersusBotDamage : 1f);
-            var result = Hitscan.Fire(origin, Hitscan.ApplySpread((aim - origin).normalized, spread), weapon.range,
-                damage, gameObject, sightMask, weapon.headshotMultiplier);
+            float fieldPressure = Mathf.Lerp(.13f, .52f, Mathf.InverseLerp(370f, 690f, _tournament.MatchTime));
+            float damage = weapon.damage * profile.damageMultiplier * (_target != null && !_target.IsPlayer ? fieldPressure : 1f);
             Vector3 muzzle = _muzzle != null ? _muzzle.position : origin;
+            for (int i = 0; i < Mathf.Max(1, weapon.pellets); i++)
+            {
+                var result = Hitscan.Fire(origin, Hitscan.ApplySpread((aim - origin).normalized, spread), weapon.range,
+                    damage, gameObject, sightMask, weapon.headshotMultiplier, i == 0);
+                if (i < 2) CombatFX.Tracer(muzzle, result.Point, weapon.tracerColor);
+            }
             CombatFX.MuzzleFlash(muzzle, transform.forward, weapon.tracerColor);
-            CombatFX.Tracer(muzzle, result.Point, weapon.tracerColor);
-            var sfx = weapon.weaponType == WeaponType.Pistol ? Sfx.GunshotPistol : weapon.weaponType == WeaponType.SniperRifle ? Sfx.GunshotSniper : Sfx.GunshotRifle;
-            GameManager.Instance?.Audio?.PlayAt(sfx, muzzle, 0.9f, weapon.soundPitch, 150f);
+            GameManager.Instance?.Audio?.PlayAt(weapon.ShotSound, muzzle, 0.9f, weapon.soundPitch, 150f);
         }
 
         private void CreateWeaponModel()
@@ -338,12 +352,18 @@ namespace SwordArt.AI
         private void ApplyOutfit()
         {
             var block = new MaterialPropertyBlock();
+            var tint = Color.Lerp(profile.outfitColor, Random.ColorHSV(0, 1, .2f, .62f, .2f, .55f), .45f);
+            int kit = Random.Range(0, 4);
             foreach (var r in GetComponentsInChildren<Renderer>())
             {
                 if (r == bulletLine || (weaponMount != null && r.transform.IsChildOf(weaponMount))) continue;
+                if ((kit == 1 && r.name.StartsWith("Visor")) ||
+                    (kit == 2 && (r.name.StartsWith("Helmet") || r.name.StartsWith("Backpack"))) ||
+                    (kit == 3 && r.name.StartsWith("EarPiece")))
+                    r.enabled = false;
                 string n = r.sharedMaterial != null ? r.sharedMaterial.name : "";
-                Color? c = n.Contains("Shirt") || n.Contains("Outfit") ? profile.outfitColor
-                    : n.Contains("Pants") ? profile.outfitColor * 0.7f
+                Color? c = n.Contains("Shirt") || n.Contains("Outfit") ? tint
+                    : n.Contains("Pants") ? tint * 0.7f
                     : n.Contains("Accent") ? profile.accentColor
                     : (Color?)null;
                 if (c == null) continue;
@@ -398,9 +418,9 @@ namespace SwordArt.AI
             private void PickDestination()
             {
                 var zone = Bot._tournament != null ? Bot._tournament.Zone : null;
-                Vector3 p = zone != null && zone.IsRunning
-                    ? zone.RandomPointInside(6f, true)
-                    : Bot.transform.position + new Vector3(Random.Range(-30f, 30f), 0f, Random.Range(-30f, 30f));
+                Vector2 offset = Random.insideUnitCircle * Bot.profile.explorationRadius;
+                Vector3 p = Bot.transform.position + new Vector3(offset.x, 0f, offset.y);
+                if (zone != null && zone.IsRunning && !zone.IsInside(p)) p = zone.RandomPointInside(6f, false);
                 Bot.MoveTo(p, Bot.MustReturnToZone);
                 _wait = Random.Range(0.5f, 2.5f);
                 _stuck = 0f;
@@ -416,13 +436,52 @@ namespace SwordArt.AI
                 if (Bot.Arrived)
                 {
                     _wait -= dt;
-                    if (_wait <= 0f) PickDestination();
+                    if (_wait <= 0f) Fsm.ChangeState(Bot._explore);
                 }
                 else if (Bot._agent.velocity.sqrMagnitude < 0.05f)
                 {
                     _stuck += dt;
                     if (_stuck > 3f) PickDestination();
                 }
+            }
+        }
+
+        private sealed class ExploreState : BotState
+        {
+            public ExploreState(BotController bot) : base(bot) { }
+            public override void Enter()
+            {
+                var zone = Bot._tournament.Zone;
+                if (zone != null) Bot.MoveTo(zone.RandomPointInside(10f, true), true);
+            }
+            public override void Tick(float dt)
+            {
+                if (Bot._targetVisible) Fsm.ChangeState(Bot._detect);
+                else if (Bot.Arrived || Fsm.TimeInState >= 28f) Fsm.ChangeState(Bot._patrol);
+            }
+        }
+
+        private sealed class SafeZoneState : BotState
+        {
+            private float _nextPath;
+            public SafeZoneState(BotController bot) : base(bot) { }
+            public override void Enter()
+            {
+                Bot.ShowBulletLine(false);
+                Bot._agent.updateRotation = true;
+                _nextPath = 0f;
+            }
+            public override void Tick(float dt)
+            {
+                var zone = Bot._tournament.Zone;
+                if (zone == null || zone.IsInside(Bot.transform.position))
+                {
+                    Fsm.ChangeState(Bot._patrol);
+                    return;
+                }
+                if (Time.time < _nextPath) return;
+                _nextPath = Time.time + Random.Range(1.7f, 2.4f);
+                if (!Bot.MoveTo(zone.RandomPointInside(8f, true), true)) Bot.MoveTo(zone.NextCenter, true);
             }
         }
 

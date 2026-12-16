@@ -10,11 +10,16 @@ namespace SwordArt.Tournament
         public enum Mode
         {
             Register,
-            Logout
+            Logout,
+            Size
         }
 
         [SerializeField] private Mode mode = Mode.Register;
         [SerializeField] private TournamentManager tournament;
+
+        public override string Prompt => mode == Mode.Size && tournament != null
+            ? $"Размер турнира: {tournament.ConfiguredParticipants} · изменить"
+            : base.Prompt;
 
         /// <summary>Configures the terminal (used by the scene builder).</summary>
         public void Configure(Mode terminalMode, TournamentManager manager)
@@ -33,6 +38,7 @@ namespace SwordArt.Tournament
         public override void Interact(Interactor interactor)
         {
             if (mode == Mode.Register) tournament.RegisterForMatch();
+            else if (mode == Mode.Size) tournament.CycleParticipantCount();
             else tournament.Logout();
         }
     }

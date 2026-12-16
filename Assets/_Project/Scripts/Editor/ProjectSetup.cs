@@ -289,6 +289,7 @@ namespace SwordArt.EditorTools
             var db = Asset<ItemDatabase>(so + "Items/ItemDatabase.asset");
             db.items = new List<ItemData> { pistol, ar, sniper, armor, medkit, ammo };
             db.shopItems = new List<ShopItemData> { shopAr, shopSniper, shopArmor, shopMedkit, shopAmmo };
+            GGOArsenal.Install(db);
             EditorUtility.SetDirty(db);
 
             var config = Asset<GameConfig>(Root + "Resources/GameConfig.asset");

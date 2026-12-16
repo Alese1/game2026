@@ -38,7 +38,11 @@ namespace SwordArt.Core
             if (spawnId == SpawnIds.Saved && worldType == WorldType.RealWorld && data != null &&
                 data.hasRealWorldPosition && data.lastRealScene == sceneName)
             {
-                Teleport(data.realWorldPosition, Quaternion.Euler(0f, data.realWorldYaw, 0f));
+                Vector3 position = data.realWorldPosition;
+                float yaw = float.IsFinite(data.realWorldYaw) ? data.realWorldYaw : 0f;
+                if (TryGetComponent<TokyoSpawnBounds>(out var city) && player.TryGetComponent<CharacterController>(out var cc))
+                    position = city.Resolve(position, cc, defaultSpawn.transform.position);
+                Teleport(position, Quaternion.Euler(0f, yaw, 0f));
                 return;
             }
 

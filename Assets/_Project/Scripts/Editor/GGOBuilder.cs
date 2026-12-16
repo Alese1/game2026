@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using System.Linq;
 using SwordArt.AI;
 using SwordArt.Combat;
 using SwordArt.Core;
 using SwordArt.Interaction;
+using SwordArt.Inventory;
 using SwordArt.Player;
 using SwordArt.Tournament;
 using SwordArt.UI;
@@ -24,7 +26,7 @@ namespace SwordArt.EditorTools
     {
         public const string ScenePath = ProjectSetup.Root + "Scenes/GGO/GGO_Arena.unity";
         public const string BotPrefabPath = ProjectSetup.Root + "Prefabs/Characters/Bot.prefab";
-        private static readonly Vector3 LobbyOrigin = new Vector3(0f, 0f, -300f);
+        private static readonly Vector3 LobbyOrigin = new Vector3(0f, 0f, -650f);
 
         private static readonly List<GameObject> CoverObjects = new List<GameObject>();
 
@@ -32,6 +34,8 @@ namespace SwordArt.EditorTools
         public static void Build()
         {
             CoverObjects.Clear();
+            var database = AssetDatabase.LoadAssetAtPath<ItemDatabase>(ProjectSetup.Root + "ScriptableObjects/Items/ItemDatabase.asset");
+            if (database.GetWeapon("weapon_ggo_aurora")?.icon == null) GGOArsenal.Build();
             var botPrefab = BuildBotPrefab();
 
             var scene = NewScene();
@@ -39,162 +43,147 @@ namespace SwordArt.EditorTools
             var lobbyRoot = Group("Lobby").transform;
             var systems = Group("Systems").transform;
 
-            SetupLighting(new Vector3(22f, 135f, 0f), new Color(1f, 0.8f, 0.6f), 1.7f, new Color(0.95f, 0.55f, 0.35f), new Color(0.45f, 0.35f, 0.25f), 2.3f,
-                new Color(0.75f, 0.6f, 0.5f), new Color(0.6f, 0.48f, 0.38f), new Color(0.35f, 0.28f, 0.2f), new Color(0.8f, 0.62f, 0.44f), 0.0045f, "Sky_GGO");
-            CreateVolume("Volume_GGO", 0.9f, 0.1f, 18f, -6f, new Color(1f, 0.93f, 0.84f), 0.32f);
-
-            var terrain = Place("Environment/GGO_Terrain", Vector3.zero, 0f, env, ColliderMode.Mesh, SurfaceType.Sand);
-            terrain.name = "Terrain";
-            Physics.SyncTransforms();
-
-            BuildPointsOfInterest(env);
-            BuildScatter(env);
+            SetupLighting(new Vector3(36f, 138f, 0f), new Color(1f, 0.84f, 0.67f), 1.56f, new Color(0.86f, 0.58f, 0.42f), new Color(0.44f, 0.36f, 0.27f), 1.75f,
+                new Color(0.64f, 0.69f, 0.78f), new Color(0.58f, 0.52f, 0.46f), new Color(0.39f, 0.33f, 0.29f), new Color(0.73f, 0.61f, 0.48f), 0.0026f, "Sky_GGO");
+            CreateVolume("Volume_GGO", 0.66f, 0.12f, 10f, -6f, new Color(1f, 0.96f, 0.90f), 0.22f);
+            new GGOExpansionLayout(CoverObjects).Build(env);
             BuildLobby(lobbyRoot, out var lobbySpawn, out var registerTerminal, out var logoutTerminal);
 
-            var nav = BakeNavMesh(ProjectSetup.Root + "Scenes/GGO", "GGO_Arena", new Vector3(0, 15, 0), new Vector3(236, 70, 236));
+            float diameter = GGOExpansionLayout.HalfExtent * 2f;
+            var nav = BakeNavMesh(ProjectSetup.Root + "Scenes/GGO", "GGO_Arena", new Vector3(0, 13, 0), new Vector3(diameter, 70, diameter));
             nav.transform.SetParent(env);
             CreateCoverPoints(env);
 
             var spawns = Group("SpawnPoints", systems).transform;
             var botSpawns = new List<Transform>();
             var playerSpawns = new List<Transform>();
-            for (int i = 0; i < 14; i++)
+            if (!NavMesh.SamplePosition(Ground(Vector3.zero), out var hub, 12f, NavMesh.AllAreas))
+                throw new System.InvalidOperationException("GGO central NavMesh is missing.");
+            var path = new NavMeshPath();
+            var spawnRng = new System.Random(504);
+            foreach (var district in GGOExpansionLayout.Districts)
             {
-                float a = i / 14f * Mathf.PI * 2f + 0.2f;
-                float r = 38f + (i % 3) * 22f;
-                botSpawns.Add(NavSpawn("BotSpawn" + i, new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r), spawns));
+                for (int i = 0; i < 18; i++)
+                {
+                    float a = i * 2.39996f + (float)spawnRng.NextDouble() * .28f;
+                    float r = 15f + (i % 4) * 9f;
+                    var point = district + new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r);
+                    var selected = i % 4 == 0 ? playerSpawns : botSpawns;
+                    if (!TryNavPoint(point, hub.position, path, out var valid) ||
+                        botSpawns.Any(s => (s.position - valid).sqrMagnitude < 49f) ||
+                        playerSpawns.Any(s => (s.position - valid).sqrMagnitude < 49f)) continue;
+                    var marker = Group((selected == botSpawns ? "BotSpawn" : "PlayerSpawn") + selected.Count, spawns).transform;
+                    marker.SetPositionAndRotation(valid + Vector3.up * .06f,
+                        Quaternion.LookRotation(new Vector3(-point.x, 0, -point.z)));
+                    selected.Add(marker);
+                }
             }
-            for (int i = 0; i < 8; i++)
+            for (int x = -204; x <= 204; x += 31)
+            for (int z = -204; z <= 204; z += 31)
             {
-                float a = i / 8f * Mathf.PI * 2f + 0.6f;
-                float r = 62f + (i % 2) * 14f;
-                playerSpawns.Add(NavSpawn("PlayerSpawn" + i, new Vector3(Mathf.Cos(a) * r, 0, Mathf.Sin(a) * r), spawns));
+                if (botSpawns.Count >= 105) break;
+                var point = new Vector3(x + (float)spawnRng.NextDouble() * 8, 0,
+                    z + (float)spawnRng.NextDouble() * 8);
+                if (!TryNavPoint(point, hub.position, path, out var valid) ||
+                    botSpawns.Any(s => (s.position - valid).sqrMagnitude < 19f * 19f) ||
+                    playerSpawns.Any(s => (s.position - valid).sqrMagnitude < 13f * 13f)) continue;
+                var marker = Group("FieldSpawn" + botSpawns.Count, spawns).transform;
+                marker.SetPositionAndRotation(valid + Vector3.up * .06f,
+                    Quaternion.LookRotation(new Vector3(-point.x, 0, -point.z)));
+                botSpawns.Add(marker);
+            }
+            if (botSpawns.Count < 39 || playerSpawns.Count < 6)
+                throw new System.InvalidOperationException($"Insufficient connected spawn points: {botSpawns.Count} bots / {playerSpawns.Count} players.");
+            var centers = new List<Vector3> { hub.position };
+            for (int x = -180; x <= 180; x += 16)
+            for (int z = -180; z <= 180; z += 16)
+            {
+                if (TryNavPoint(new Vector3(x, 0, z), hub.position, path, out var valid)) centers.Add(valid);
             }
 
-            var zone = BuildZone(systems);
+            var zone = BuildZone(systems, centers.ToArray());
             var player = BuildPlayer(lobbySpawn.transform);
 
             var tmGo = new GameObject("TournamentManager");
             tmGo.transform.SetParent(systems, false);
             var tm = tmGo.AddComponent<TournamentManager>();
-            var profiles = new List<BotProfile>();
-            foreach (var n in new[] { "Bot_Rifleman", "Bot_Rusher", "Bot_Sniper", "Bot_Gunslinger" })
-                profiles.Add(AssetDatabase.LoadAssetAtPath<BotProfile>(ProjectSetup.Root + "ScriptableObjects/Bots/" + n + ".asset"));
-            tm.Configure(player, zone, botPrefab, profiles, botSpawns.ToArray(), playerSpawns.ToArray(), 7);
+            tm.Configure(player, zone, botPrefab, BuildProfiles(), botSpawns.ToArray(), playerSpawns.ToArray(), 29);
             registerTerminal.Configure(TournamentTerminal.Mode.Register, tm);
             logoutTerminal.Configure(TournamentTerminal.Mode.Logout, tm);
+            var size = Place("Props/Terminal", LobbyOrigin + new Vector3(0, 0, -5.3f), 0, lobbyRoot, ColliderMode.Box);
+            size.name = "Terminal_MatchSize";
+            size.AddComponent<TournamentTerminal>().Configure(TournamentTerminal.Mode.Size, tm);
+            size.AddComponent<WorldNameTag>().Configure("РАЗМЕР ТУРНИРА", "15 / 30 / 40", new Color(.6f, .9f, 1f), 2.1f, 14f);
 
             var hud = tmGo.AddComponent<GGOHUD>();
-            hud.Configure(tm, Vector3.zero, 118f);
+            hud.Configure(tm, Vector3.zero, GGOExpansionLayout.HalfExtent);
+            hud.ConfigureDistricts(GGOExpansionLayout.Districts, GGOExpansionLayout.Labels);
 
             CreateContext(WorldType.Virtual, player.transform, lobbySpawn);
             Save(scene, ScenePath);
-        }
-
-        private static Transform NavSpawn(string name, Vector3 p, Transform parent)
-        {
-            var g = Ground(p, 80f);
-            if (NavMesh.SamplePosition(g, out var hit, 12f, NavMesh.AllAreas)) g = hit.position;
-            var t = new GameObject(name).transform;
-            t.SetParent(parent, false);
-            t.position = g + Vector3.up * 0.05f;
-            t.rotation = Quaternion.LookRotation(new Vector3(-p.x, 0, -p.z).normalized);
-            return t;
-        }
-
-        private static GameObject Cover(string model, Vector3 xz, float yaw, Transform parent, SurfaceType surface, float yOffset = 0f)
-        {
-            var go = Place(model, Ground(xz, 80f) + Vector3.up * yOffset, yaw, parent, ColliderMode.Mesh, surface);
-            CoverObjects.Add(go);
-            Physics.SyncTransforms();
-            return go;
-        }
-
-        private static void BuildPointsOfInterest(Transform env)
-        {
-            var town = Group("POI_Town", env).transform;
-            Cover("Environment/Ruin_A", new Vector3(-9, 0, 7), 0f, town, SurfaceType.Concrete);
-            Cover("Environment/Ruin_A", new Vector3(11, 0, -9), 90f, town, SurfaceType.Concrete);
-            Cover("Environment/Ruin_B", new Vector3(13, 0, 13), 200f, town, SurfaceType.Concrete);
-            Cover("Environment/Ruin_C", new Vector3(-15, 0, -13), 30f, town, SurfaceType.Concrete);
-            Cover("Environment/Container_Red", new Vector3(2, 0, -1), 15f, town, SurfaceType.Metal);
-            Cover("Environment/Container_Blue", new Vector3(-3, 0, 20), 90f, town, SurfaceType.Metal);
-            Cover("Environment/Container_Blue", new Vector3(22, 0, 2), 0f, town, SurfaceType.Metal);
-            Cover("Environment/Barrier", new Vector3(5, 0, 9), 20f, town, SurfaceType.Concrete);
-            Cover("Environment/Barrier", new Vector3(-4, 0, -9), -30f, town, SurfaceType.Concrete);
-            Cover("Environment/CrateStack", new Vector3(-20, 0, 2), 45f, town, SurfaceType.Wood);
-            Cover("Environment/Crate", new Vector3(7, 0, -18), 10f, town, SurfaceType.Wood);
-            Cover("Environment/Girders", new Vector3(-24, 0, 26), 30f, town, SurfaceType.Metal);
-
-            var outpost = Group("POI_Outpost", env).transform;
-            Cover("Environment/Platform_Tower", new Vector3(0, 0, 62), 180f, outpost, SurfaceType.Metal);
-            for (int i = 0; i < 6; i++)
+            float area = 0;
+            var triangles = NavMesh.CalculateTriangulation();
+            for (int i = 0; i < triangles.indices.Length; i += 3)
             {
-                float a = i * 60f + 30f;
-                var d = Quaternion.Euler(0, a, 0) * Vector3.forward;
-                Cover("Environment/SandbagWall", new Vector3(0, 0, 62) + d * 10f, a + 180f, outpost, SurfaceType.Sand);
+                var a = triangles.vertices[triangles.indices[i]];
+                var b = triangles.vertices[triangles.indices[i + 1]];
+                var c = triangles.vertices[triangles.indices[i + 2]];
+                area += Mathf.Abs(Vector3.Cross(b - a, c - a).y) * .5f;
             }
-            Cover("Environment/CrateStack", new Vector3(8, 0, 56), 10f, outpost, SurfaceType.Wood);
-            Cover("Environment/Container_Red", new Vector3(12, 0, 72), 70f, outpost, SurfaceType.Metal);
-            Cover("Environment/Barrier", new Vector3(-10, 0, 52), 0f, outpost, SurfaceType.Concrete);
-
-            var convoy = Group("POI_Convoy", env).transform;
-            Cover("Environment/WreckedTank", new Vector3(60, 0, -10), 30f, convoy, SurfaceType.Metal);
-            Cover("Environment/WreckedTank", new Vector3(73, 0, 2), 200f, convoy, SurfaceType.Metal);
-            Cover("Environment/Container_Red", new Vector3(66, 0, -22), 80f, convoy, SurfaceType.Metal);
-            Cover("Environment/Container_Blue", new Vector3(54, 0, 6), 120f, convoy, SurfaceType.Metal);
-            Cover("Environment/Barrier", new Vector3(62, 0, 10), 90f, convoy, SurfaceType.Concrete);
-            Cover("Environment/CrateStack", new Vector3(76, 0, -14), 0f, convoy, SurfaceType.Wood);
-
-            var hill = Group("POI_AntennaHill", env).transform;
-            Place("Environment/AntennaMast", Ground(new Vector3(-55, 0, -50), 80f), 0f, hill, ColliderMode.Box, SurfaceType.Metal);
-            Cover("Environment/Rock_B", new Vector3(-47, 0, -44), 40f, hill, SurfaceType.Concrete);
-            Cover("Environment/Rock_A", new Vector3(-62, 0, -40), 100f, hill, SurfaceType.Concrete);
-            Cover("Environment/Ruin_B", new Vector3(-40, 0, -30), 150f, hill, SurfaceType.Concrete);
-            Cover("Environment/SandbagWall", new Vector3(-52, 0, -56), 200f, hill, SurfaceType.Sand);
-
-            var west = Group("POI_Rocks", env).transform;
-            Cover("Environment/Rock_B", new Vector3(-72, 0, 22), 10f, west, SurfaceType.Concrete);
-            Cover("Environment/Rock_B", new Vector3(-80, 0, 34), 120f, west, SurfaceType.Concrete);
-            Cover("Environment/Rock_A", new Vector3(-66, 0, 36), 200f, west, SurfaceType.Concrete);
-            Cover("Environment/Ruin_C", new Vector3(-60, 0, 8), 260f, west, SurfaceType.Concrete);
-
-            var ne = Group("POI_NorthEast", env).transform;
-            Cover("Environment/Platform_Tower", new Vector3(42, 0, 52), 225f, ne, SurfaceType.Metal);
-            Cover("Environment/Rock_A", new Vector3(32, 0, 62), 60f, ne, SurfaceType.Concrete);
-            Cover("Environment/SandbagWall", new Vector3(48, 0, 44), 45f, ne, SurfaceType.Sand);
-
-            var se = Group("POI_SouthEast", env).transform;
-            Cover("Environment/Ruin_B", new Vector3(66, 0, -58), 300f, se, SurfaceType.Concrete);
-            Cover("Environment/Girders", new Vector3(58, 0, -46), 80f, se, SurfaceType.Metal);
-            Cover("Environment/Rock_B", new Vector3(78, 0, -70), 15f, se, SurfaceType.Concrete);
-
-            var south = Group("POI_South", env).transform;
-            Cover("Environment/Ruin_A", new Vector3(5, 0, -60), 160f, south, SurfaceType.Concrete);
-            Cover("Environment/Container_Blue", new Vector3(-10, 0, -70), 40f, south, SurfaceType.Metal);
-            Cover("Environment/CrateStack", new Vector3(14, 0, -72), 0f, south, SurfaceType.Wood);
+            Debug.Log($"[GGO] NavMesh projected area: {area:F0} m², {botSpawns.Count} bot spawns, {playerSpawns.Count} player spawns, {centers.Count} zone centers.");
         }
 
-        private static void BuildScatter(Transform env)
+        private static bool TryNavPoint(Vector3 point, Vector3 hub, NavMeshPath path, out Vector3 valid)
         {
-            var scatter = Group("Scatter", env).transform;
-            var rnd = new System.Random(1234);
-            string[] models = { "Environment/Rock_A", "Environment/Rock_C", "Environment/Rock_C", "Environment/Barrier", "Environment/Crate", "Environment/SandbagWall" };
-            var poi = new[] { new Vector2(0, 0), new Vector2(0, 62), new Vector2(65, -8), new Vector2(-55, -50), new Vector2(-70, 25), new Vector2(42, 52), new Vector2(66, -58), new Vector2(3, -65) };
-            int placed = 0;
-            for (int i = 0; i < 400 && placed < 60; i++)
+            valid = default;
+            if (point.sqrMagnitude > 223f * 223f ||
+                !NavMesh.SamplePosition(Ground(point, 90f), out var hit, 3.8f, NavMesh.AllAreas)) return false;
+            valid = hit.position;
+            return !Physics.CheckCapsule(valid + Vector3.up * .46f, valid + Vector3.up * 1.51f, .39f,
+                       ~0, QueryTriggerInteraction.Ignore) &&
+                   NavMesh.CalculatePath(hub, valid, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete;
+        }
+
+        private static List<BotProfile> BuildProfiles()
+        {
+            string dir = ProjectSetup.Root + "ScriptableObjects/";
+            var database = AssetDatabase.LoadAssetAtPath<ItemDatabase>(dir + "Items/ItemDatabase.asset");
+            var profiles = new List<BotProfile>();
+            void Profile(string key, string label, WeaponType[] types, float speed, float reaction, float spread,
+                float distance, float explore, float healthThreshold, Color color)
             {
-                var p = new Vector2((float)rnd.NextDouble() * 200f - 100f, (float)rnd.NextDouble() * 200f - 100f);
-                if (p.magnitude > 104f) continue;
-                bool near = false;
-                foreach (var q in poi)
-                    if (Vector2.Distance(p, q) < 18f) near = true;
-                if (near) continue;
-                string m = models[rnd.Next(models.Length)];
-                var surface = m.Contains("Crate") ? SurfaceType.Wood : m.Contains("Sandbag") ? SurfaceType.Sand : SurfaceType.Concrete;
-                Cover(m, new Vector3(p.x, 0, p.y), (float)rnd.NextDouble() * 360f, scatter, surface);
-                placed++;
+                string path = dir + "Bots/Bot_GGO_" + key + ".asset";
+                var profile = AssetDatabase.LoadAssetAtPath<BotProfile>(path);
+                if (profile == null)
+                {
+                    profile = ScriptableObject.CreateInstance<BotProfile>();
+                    AssetDatabase.CreateAsset(profile, path);
+                }
+                profile.loadout = database.items.OfType<WeaponData>().Where(w => types.Contains(w.weaponType)).ToArray();
+                profile.weapon = profile.loadout.FirstOrDefault();
+                profile.archetype = label;
+                profile.runSpeed = speed;
+                profile.walkSpeed = speed * .58f;
+                profile.reactionTime = reaction;
+                profile.sightRange = distance * .84f + 37;
+                profile.preferredMaxDistance = distance;
+                profile.preferredMinDistance = distance * .33f;
+                profile.explorationRadius = explore;
+                profile.spreadMultiplier = spread;
+                profile.coverHealthThreshold = healthThreshold;
+                profile.damageMultiplier = .51f;
+                profile.perceptionInterval = .17f + reaction * .11f;
+                profile.aimTime = reaction * .52f + .22f;
+                profile.outfitColor = color;
+                EditorUtility.SetDirty(profile);
+                profiles.Add(profile);
             }
+            Profile("breacher", "Штурмовик", new[] { WeaponType.Shotgun, WeaponType.SMG }, 6.1f, .37f, 2.5f, 15, 36, .34f, new Color(.51f,.29f,.19f));
+            Profile("anchor", "Оборона", new[] { WeaponType.LMG }, 4.7f, .8f, 2.35f, 31, 26, .7f, new Color(.38f,.46f,.46f));
+            Profile("observer", "Дальнобойный", new[] { WeaponType.SniperRifle }, 4.9f, .93f, 2.15f, 79, 45, .57f, new Color(.36f,.42f,.31f));
+            Profile("runner", "Мобильный", new[] { WeaponType.SMG, WeaponType.Pistol }, 6.45f, .5f, 2.9f, 21, 69, .42f, new Color(.35f,.35f,.51f));
+            Profile("raider", "Универсал", new[] { WeaponType.AssaultRifle }, 5.55f, .64f, 2.45f, 38, 48, .48f, new Color(.48f,.45f,.34f));
+            return profiles;
         }
 
         private static void CreateCoverPoints(Transform env)
@@ -269,12 +258,12 @@ namespace SwordArt.EditorTools
             PointLight("BannerLight", o + new Vector3(0f, 4f, -8f), new Color(1f, 0.6f, 0.25f), 3f, 10f, lights);
         }
 
-        private static SafeZone BuildZone(Transform systems)
+        private static SafeZone BuildZone(Transform systems, Vector3[] centers)
         {
             var zoneGo = new GameObject("SafeZone");
             zoneGo.transform.SetParent(systems, false);
             var zone = zoneGo.AddComponent<SafeZone>();
-            var dome = Prim(PrimitiveType.Sphere, "ZoneDome", Vector3.zero, Vector3.one * 236f, "FX_EnergyDome", zoneGo.transform, false);
+            var dome = Prim(PrimitiveType.Sphere, "ZoneDome", Vector3.zero, Vector3.one * (GGOExpansionLayout.ZoneRadius * 2), "FX_EnergyDome", zoneGo.transform, false);
             GameObjectUtility.SetStaticEditorFlags(dome, 0);
             dome.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             var marker = new GameObject("NextZoneMarker");
@@ -282,14 +271,15 @@ namespace SwordArt.EditorTools
             var quad = Prim(PrimitiveType.Quad, "Ring", Vector3.zero, Vector3.one, "FX_ZoneRing", marker.transform, false);
             quad.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
             GameObjectUtility.SetStaticEditorFlags(quad, 0);
-            zone.Configure(118f, new List<ZonePhase>
+            zone.Configure(GGOExpansionLayout.ZoneRadius, new List<ZonePhase>
             {
-                new ZonePhase { waitTime = 45f, shrinkTime = 30f, targetRadius = 80f, damagePerSecond = 2f },
-                new ZonePhase { waitTime = 35f, shrinkTime = 25f, targetRadius = 50f, damagePerSecond = 4f },
-                new ZonePhase { waitTime = 30f, shrinkTime = 20f, targetRadius = 28f, damagePerSecond = 6f },
-                new ZonePhase { waitTime = 25f, shrinkTime = 20f, targetRadius = 12f, damagePerSecond = 10f },
-                new ZonePhase { waitTime = 20f, shrinkTime = 15f, targetRadius = 3f, damagePerSecond = 15f }
-            }, dome.transform, marker.transform);
+                new ZonePhase { waitTime = 147f, shrinkTime = 70f, targetRadius = 172f, damagePerSecond = 1.2f },
+                new ZonePhase { waitTime = 102f, shrinkTime = 62f, targetRadius = 121f, damagePerSecond = 1.8f },
+                new ZonePhase { waitTime = 82f, shrinkTime = 52f, targetRadius = 77f, damagePerSecond = 3f },
+                new ZonePhase { waitTime = 69f, shrinkTime = 44f, targetRadius = 42f, damagePerSecond = 4.5f },
+                new ZonePhase { waitTime = 58f, shrinkTime = 34f, targetRadius = 17f, damagePerSecond = 7f },
+                new ZonePhase { waitTime = 45f, shrinkTime = 26f, targetRadius = 5f, damagePerSecond = 10f }
+            }, dome.transform, marker.transform, centers);
             return zone;
         }
 
